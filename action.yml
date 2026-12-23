@@ -1,0 +1,30 @@
+name: "TaskPred PR Risk Score"
+description: "Zero-signup advisory 72h clean-merge probability & revert-risk comment using GITHUB_TOKEN alone."
+branding:
+  icon: "activity"
+  color: "blue"
+
+inputs:
+  github-token:
+    description: "GitHub token used to read PR history and upsert one advisory comment."
+    required: false
+    default: ${{ github.token }}
+  max-history:
+    description: "Number of trailing closed PRs used to compute the repo clean-merge base rate."
+    required: false
+    default: "25"
+  post-comment:
+    description: "Whether to post or update an idempotent advisory PR comment ('true' or 'false')."
+    required: false
+    default: "true"
+
+runs:
+  using: "composite"
+  steps:
+    - name: Run PR risk scorer
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        INPUT_MAX_HISTORY: ${{ inputs.max-history }}
+        INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+      run: python3 "${{ github.action_path }}/pr_risk_score.py"
