@@ -14,6 +14,7 @@ from typing import Any
 
 COMMENT_MARKER = "<!-- taskpred-pr-risk -->"
 DEFAULT_API_BASE = "https://api.github.com"
+DEFAULT_AUDIT_URL = "https://taskpred.com/audit"
 SENSITIVE_PATH_RE = re.compile(
     r"(?:auth|billing|payment|migration|security|deploy|crypto|secret|permission|schema)",
     re.IGNORECASE,
@@ -208,15 +209,25 @@ def score_pr_risk(
     }
 
 
+def _resolve_audit_url(raw: str | None) -> str:
+    candidate = str(raw or "").strip()
+    if candidate.startswith(("https://", "http://")):
+        return candidate
+    return DEFAULT_AUDIT_URL
+
+
 def format_comment_body(
     repo: str,
     score: dict[str, Any],
     base_rate_info: dict[str, Any],
+    audit_url: str = DEFAULT_AUDIT_URL,
 ) -> str:
     """Render the idempotent Markdown advisory comment body."""
     prob_pct = f"{float(score['probability']) * 100:.0f}%"
     base_pct = f"{float(base_rate_info['base_rate']) * 100:.0f}%"
-    audit_url = f"https://taskpred.com/audit?repo={urllib.parse.quote(repo, safe='/')}"
+    resolved_base = _resolve_audit_url(audit_url)
+    sep = "&" if "?" in resolved_base else "?"
+    full_audit_url = f"{resolved_base}{sep}repo={urllib.parse.quote(repo, safe='/')}"
     signal_lines = "\n".join(f"- {sig}" for sig in score.get("signals", []))
     return (
         f"{COMMENT_MARKER}\n"
@@ -228,7 +239,7 @@ def format_comment_body(
         f"| Repo base rate (Laplace-Beta, n={base_rate_info['prs_analyzed']}) | {base_pct} |\n"
         f"| Diff size | {score['changed_files']} file(s), {score['total_lines']} line(s) |\n\n"
         f"**Signals**\n{signal_lines}\n\n"
-        f"_[Run the full 25-PR calibration audit]({audit_url}) — free, zero signup._"
+        f"_[Run the full 25-PR calibration audit]({full_audit_url}) — free, zero signup._"
     )
 
 
@@ -281,6 +292,7 @@ def main(argv: list[str] | None = None) -> int:
     repo = os.environ.get("GITHUB_REPOSITORY", "").strip()
     event_path = os.environ.get("GITHUB_EVENT_PATH", "").strip()
     post_comment = os.environ.get("INPUT_POST_COMMENT", "true").strip().lower() not in {"0", "false", "no", "off"}
+    audit_url = _resolve_audit_url(os.environ.get("INPUT_AUDIT_URL"))
     try:
         max_history = max(1, min(100, int(os.environ.get("INPUT_MAX_HISTORY", "25").strip() or "25")))
     except ValueError:
@@ -316,7 +328,7 @@ def main(argv: list[str] | None = None) -> int:
             files = [item for item in f_body if isinstance(item, dict)]
 
     score = score_pr_risk(pr, base_rate_info, files)
-    comment_body = format_comment_body(repo, score, base_rate_info)
+    comment_body = format_comment_body(repo, score, base_rate_info, audit_url=audit_url)
 
     comment_result: dict[str, Any] = {"posted": False, "reason": "disabled"}
     if post_comment and pr_number > 0:

@@ -17,6 +17,10 @@ inputs:
     description: "Whether to post or update an idempotent advisory PR comment ('true' or 'false')."
     required: false
     default: "true"
+  audit-url:
+    description: "Base URL for the full 25-PR calibration audit link."
+    required: false
+    default: "https://taskpred.com/audit"
 
 runs:
   using: "composite"
@@ -27,4 +31,5 @@ runs:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         INPUT_MAX_HISTORY: ${{ inputs.max-history }}
         INPUT_POST_COMMENT: ${{ inputs.post-comment }}
+        INPUT_AUDIT_URL: ${{ inputs.audit-url }}
       run: python3 "${{ github.action_path }}/pr_risk_score.py"
